@@ -7,11 +7,11 @@ import { hasConfig, key, url } from '../config';
 import { NoteTime, useNoteClock } from '../note-time';
 import { SiteHeader } from '../site-header';
 
-const columns = 'id,title,body,updated_at,revision,is_public';
+const columns = 'id,title,body,category,updated_at,revision,is_public';
 const syncInterval = 12_000;
-type Note = { id: string; title: string; body: string; updated_at: string; revision: number; is_public: boolean };
-type Draft = { title: string; body: string; revision: number | null; is_public: boolean };
-const empty: Draft = { title: '', body: '', revision: null, is_public: false };
+type Note = { id: string; title: string; body: string; category: string; updated_at: string; revision: number; is_public: boolean };
+type Draft = { title: string; body: string; category: string; revision: number | null; is_public: boolean };
+const empty: Draft = { title: '', body: '', category: '', revision: null, is_public: false };
 let client: SupabaseClient | undefined;
 
 export function Workspace() {
@@ -71,6 +71,7 @@ function Notes({ db }: { db: SupabaseClient }) {
   const [error, setError] = useState('');
   const sequence = useRef(0);
   const titleField = useRef<HTMLInputElement>(null);
+  const bodyField = useRef<HTMLTextAreaElement>(null);
   const current = notes.find(n => n.id === active);
   const value = draft ?? current ?? empty;
   const fresh = active === 'new';
@@ -119,10 +120,17 @@ function Notes({ db }: { db: SupabaseClient }) {
   }
 
   function change(patch: Partial<Omit<Draft, 'revision'>>) {
-    const next = { title: value.title, body: value.body, revision: value.revision, is_public: value.is_public, ...patch };
+    const next = { title: value.title, body: value.body, category: value.category, revision: value.revision, is_public: value.is_public, ...patch };
     const base = current ?? (fresh ? empty : undefined);
-    setDraft(base && next.revision === base.revision && next.title === base.title && next.body === base.body && next.is_public === base.is_public ? null : next);
+    setDraft(base && next.revision === base.revision && next.title === base.title && next.body === base.body && next.category === base.category && next.is_public === base.is_public ? null : next);
     setNotice('');
+  }
+  function formatBody(prefix: string, suffix = prefix) {
+    const field = bodyField.current;
+    if (!field) return;
+    const start = field.selectionStart, end = field.selectionEnd;
+    change({ body: value.body.slice(0, start) + prefix + value.body.slice(start, end) + suffix + value.body.slice(end) });
+    requestAnimationFrame(() => { field.focus(); field.setSelectionRange(start + prefix.length, end + prefix.length); });
   }
 
   async function save(asCopy = false) {
@@ -130,7 +138,7 @@ function Notes({ db }: { db: SupabaseClient }) {
     if (!value.title.trim() && !value.body.trim()) { setError('عنوان یا متن یادداشت را بنویس.'); return; }
     if (!asCopy && value.is_public && !current?.is_public && !window.confirm('این یادداشت بدون ورود برای همه قابل خواندن می‌شود. منتشر شود؟')) return;
     setBusy(true); setError(''); setNotice('');
-    const payload = { title: value.title.trim() || 'بدون عنوان', body: value.body, is_public: !asCopy && value.is_public };
+    const payload = { title: value.title.trim() || 'بدون عنوان', body: value.body, category: value.category.trim(), is_public: !asCopy && value.is_public };
     try {
       const query = fresh || asCopy ? db.from('notes').insert(payload)
         : db.from('notes').update(payload).eq('id', active).eq('revision', value.revision!);
@@ -168,20 +176,23 @@ function Notes({ db }: { db: SupabaseClient }) {
   }
 
   const needle = filter.trim().toLocaleLowerCase('fa');
-  const visible = notes.filter(n => `${n.title}\n${n.body}`.toLocaleLowerCase('fa').includes(needle));
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const categories = [...new Set(notes.map(n => n.category).filter(Boolean))].sort();
+  const visible = notes.filter(n => (!categoryFilter || n.category === categoryFilter) && `${n.title}\n${n.body}`.toLocaleLowerCase('fa').includes(needle));
   const editable = active && (fresh || current || draft);
   return <>
     <div className="toolbar"><div className="actions"><button className="primary" onClick={() => open('new')} disabled={busy}>+ یادداشت جدید</button><button onClick={() => void refresh()} disabled={busy}>به‌روزرسانی</button></div><button onClick={logout} disabled={busy}>خروج از پنل</button></div>
     <p className={'sync ' + (sync === 'error' ? 'error' : '')} role="status">{sync === 'ok' ? 'همگام‌سازی فعال است' : sync === 'loading' ? 'در حال دریافت یادداشت‌ها…' : 'ارتباط با سرور برقرار نیست. دوباره تلاش می‌شود.'}</p>
     <div className="board">
-      <aside className="card list"><h2>یادداشت‌ها</h2><label className="search"><span className="sr-only">جست‌وجو در یادداشت‌ها</span><input type="search" placeholder="جست‌وجو…" value={filter} onChange={e => setFilter(e.target.value)} /></label>
+      <aside className="card list"><h2>یادداشت‌ها</h2><label className="search"><span className="sr-only">جست‌وجو در یادداشت‌ها</span><input type="search" placeholder="جست‌وجو…" value={filter} onChange={e => setFilter(e.target.value)} /></label><select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">همه دسته‌ها</option>{categories.map(category => <option key={category} value={category}>{category}</option>)}</select>
         {visible.length ? <ul>{visible.map(n => <li key={n.id}><button className="note" aria-pressed={active === n.id} onClick={() => open(n.id)} disabled={busy}><bdi>{n.title}</bdi><span className="note-meta"><span className={'badge' + (n.is_public ? ' published' : '')}>{n.is_public ? 'عمومی' : 'خصوصی'}</span><NoteTime value={n.updated_at} now={now} /></span></button></li>)}</ul>
           : <p className="muted">{needle ? 'یادداشتی پیدا نشد.' : sync === 'ok' ? 'هنوز یادداشتی نداری.' : 'فهرست هنوز دریافت نشده.'}</p>}
       </aside>
       <section className="card editor" aria-labelledby="editor-title"><h2 id="editor-title">{fresh ? 'یادداشت جدید' : 'ویرایشگر'}</h2>
         {editable ? <form onSubmit={e => { e.preventDefault(); void save(); }}>
           <label>عنوان<input ref={titleField} dir="auto" value={value.title} maxLength={120} disabled={busy} onChange={e => change({ title: e.target.value })} placeholder="مثلاً ایده‌های امروز" /></label>
-          <label>متن یادداشت<textarea dir="auto" value={value.body} maxLength={20000} disabled={busy} onChange={e => change({ body: e.target.value })} placeholder="اینجا بنویس…" /></label>
+          <label>دسته‌بندی<input dir="auto" value={value.category} maxLength={60} disabled={busy} onChange={e => change({ category: e.target.value })} placeholder="مثلاً کار، شخصی" /></label>
+          <label>متن یادداشت<div className="editor-tools"><button type="button" onClick={() => formatBody('**')}>B</button><button type="button" onClick={() => formatBody('*')}>I</button><button type="button" onClick={() => formatBody('- ', '')}>• لیست</button></div><textarea ref={bodyField} dir="auto" value={value.body} maxLength={20000} disabled={busy} onChange={e => change({ body: e.target.value })} placeholder="اینجا بنویس…" /></label>
           <label className="visibility"><input type="checkbox" checked={value.is_public} disabled={busy} onChange={e => change({ is_public: e.target.checked })} aria-describedby="visibility-hint" /> انتشار در صفحهٔ عمومی</label>
           <p className="muted visibility-hint" id="visibility-hint">{value.is_public ? 'پس از ذخیره، همه می‌توانند عنوان و متن را بدون ورود بخوانند.' : 'پس از ذخیره، فقط با حساب خودت می‌توانی این یادداشت را بخوانی.'}</p>
           {conflict && <p className="warning" role="alert">یادداشت روی دستگاه دیگری تغییر کرده یا حذف شده. برای حفظ متن خودت، آن را به‌صورت یک کپی خصوصی ذخیره کن.</p>}

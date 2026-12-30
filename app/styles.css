@@ -81,6 +81,10 @@ input,
 textarea {
   font: inherit;
 }
+.editor-tools { display: flex; gap: 6px; margin-top: 6px; }
+.editor-tools button { min-height: 36px; padding: 4px 10px; }
+.public-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.public-filter select, .list select { width: 100%; margin: 6px 0 10px; padding: 10px; background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 9px; }
 button,
 input,
 textarea {
@@ -452,14 +456,25 @@ main.wrap {
   color: var(--accent-text);
 }
 .public-feed {
-  display: grid;
-  gap: 14px;
+  --feed-columns: 3;
+  --feed-gap: 14px;
   padding-bottom: 24px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
+}
+.public-feed[data-layout="baseline"] {
+  columns: var(--feed-columns);
+  column-gap: var(--feed-gap);
+}
+.public-feed[data-layout="baseline"] > .public-note {
+  break-inside: avoid;
+  margin-block-end: var(--feed-gap);
+}
+.public-feed[data-layout="baseline"] > .public-note:last-child {
+  margin-block-end: 0;
 }
 .public-feed[data-layout="normal"] {
-  place-items: normal;
+  display: grid;
+  gap: var(--feed-gap);
+  grid-template-columns: repeat(var(--feed-columns), minmax(0, 1fr));
 }
 .public-note {
   min-width: 0;
@@ -475,8 +490,9 @@ main.wrap {
 .public-note-heading .note-title {
   text-align: right;
   line-height: 1.55;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .public-note-heading .note-time {
   padding: 3px 7px;
@@ -519,21 +535,19 @@ main.wrap {
   textarea {
     min-height: 220px;
   }
-  .public-feed {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 @media (max-width: 768px) {
   .public-layout {
     display: none;
   }
-}
-@media (min-width: 441px) and (max-width: 768px) {
   .public-feed {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --feed-columns: 2;
   }
 }
 @media (max-width: 440px) {
+  .public-feed {
+    --feed-columns: 1;
+  }
   .top .actions {
     gap: 4px;
   }

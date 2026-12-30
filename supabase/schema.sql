@@ -4,6 +4,7 @@ create table public.notes (
   owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   title text not null check (char_length(btrim(title)) between 1 and 120),
   body text not null default '' check (char_length(body) <= 20000),
+  category text not null default '' check (char_length(category) <= 60),
   updated_at timestamptz not null default now(),
   revision integer not null default 1
 );
@@ -12,7 +13,7 @@ create index notes_owner_updated_idx on public.notes(owner_id, updated_at desc);
 alter table public.notes enable row level security;
 revoke all privileges on table public.notes from public, anon, authenticated;
 grant select, delete on public.notes to authenticated;
-grant insert (title, body), update (title, body) on public.notes to authenticated;
+grant insert (title, body, category), update (title, body, category) on public.notes to authenticated;
 
 create policy notes_select on public.notes for select to authenticated
   using ((select auth.uid()) = owner_id);
@@ -39,16 +40,18 @@ for each row execute function public.bump_note_revision();
 begin;
 
 alter table public.notes add column if not exists is_public boolean not null default false;
+alter table public.notes add column if not exists category text not null default '';
+grant insert (category), update (category) on public.notes to authenticated;
 grant insert (is_public), update (is_public) on public.notes to authenticated;
 create index if not exists notes_public_updated_idx on public.notes(updated_at desc, id) where is_public;
 
 -- Keep table policies owner-only. Expose only these fields of published rows.
-create or replace function public.list_public_notes(page_offset integer default 0)
-returns table (id uuid, title text, body text, updated_at timestamptz)
+create or replace function public.list_public_notes(page_offset integer default 0, category_filter text default '')
+returns table (id uuid, title text, body text, category text, updated_at timestamptz)
 language sql stable security definer set search_path = '' as $$
-  select n.id, n.title, n.body, n.updated_at
+  select n.id, n.title, n.body, n.category, n.updated_at
   from public.notes as n
-  where n.is_public = true
+  where n.is_public = true and (coalesce(category_filter, '') = '' or n.category = category_filter)
   order by n.updated_at desc, n.id
   limit 13 offset greatest(coalesce(page_offset, 0), 0);
 $$;

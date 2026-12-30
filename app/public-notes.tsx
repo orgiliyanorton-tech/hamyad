@@ -6,11 +6,11 @@ import { hasConfig, key, url } from './config';
 import { NoteTime, useNoteClock } from './note-time';
 import { markPublicNotesSeen, NoteNotifications } from './note-notifications';
 
-type PublicNote = { id: string; title: string; body: string; updated_at: string };
+type PublicNote = { id: string; title: string; body: string; category: string; updated_at: string };
 const pageSize = 12;
 const layoutKey = 'hamyad-public-notes-layout';
 const layouts = [
-  { value: 'baseline', label: 'ارتفاع طبیعی کارت‌ها', path: 'M3 5h7v8H3zM14 5h7v12h-7zM3 21h18' },
+  { value: 'baseline', label: 'چیدمان ستونی فشرده', path: 'M3 4h7v6H3zM3 14h7v6H3zM14 4h7v9h-7zM14 17h7v4h-7z' },
   { value: 'normal', label: 'کارت‌های هم‌ارتفاع در هر ردیف', path: 'M3 5h7v14H3zM14 5h7v14h-7z' },
 ] as const;
 type Layout = (typeof layouts)[number]['value'];
@@ -20,6 +20,7 @@ export function PublicNotes() {
   const [layout, setLayout] = useState<Layout>('baseline');
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
+  const [category, setCategory] = useState('');
   const [result, setResult] = useState<{ page: number; notes: PublicNote[] | null }>();
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function PublicNotes() {
       request?.abort();
       const { signal } = request = new AbortController();
       try {
-        const { data, error } = await db.rpc('list_public_notes', { page_offset: page * pageSize }).abortSignal(signal);
+        const { data, error } = await db.rpc('list_public_notes', { page_offset: page * pageSize, category_filter: category }).abortSignal(signal);
         if (error) throw error;
         if (!signal.aborted) {
           setResult({ page, notes: data });
@@ -69,7 +70,7 @@ export function PublicNotes() {
       document.removeEventListener('visibilitychange', whenVisible);
       window.removeEventListener('online', whenVisible);
     };
-  }, [page, retry]);
+  }, [page, retry, category]);
 
   const notes = result?.page === page ? result.notes : undefined;
   return <>
@@ -92,14 +93,14 @@ export function PublicNotes() {
       : notes === undefined ? <p className="card muted" role="status">در حال دریافت یادداشت‌ها…</p>
       : notes === null ? <div className="card"><p className="error" role="alert">یادداشت‌ها دریافت نشدند.</p><button onClick={() => { setResult(undefined); setRetry(n => n + 1); }}>تلاش دوباره</button></div>
       : !notes.length ? <p className="card muted">{page ? 'یادداشتی در این صفحه نیست.' : 'هنوز یادداشتی منتشر نشده است.'}</p>
-      : <div className="public-feed" data-layout={layout}>{notes.slice(0, pageSize).map(note =>
+      : <><label className="public-filter">فیلتر دسته‌بندی<select value={category} onChange={e => { setCategory(e.target.value); setPage(0); }}><option value="">همه</option>{[...new Set(notes.map(note => note.category).filter(Boolean))].map(value => <option key={value} value={value}>{value}</option>)}</select></label><div className="public-feed" data-layout={layout}>{notes.slice(0, pageSize).map(note =>
       <article className="card public-note" key={note.id}>
         <header className="public-note-heading">
           <h2 className="note-title" dir="auto" title={note.title}>{note.title}</h2>
           <NoteTime value={note.updated_at} now={now} />
         </header>
-        {note.body && <p dir="auto">{note.body}</p>}
-      </article>)}</div>}
+        {note.category && <span className="badge">{note.category}</span>}{note.body && <p dir="auto">{note.body}</p>}
+      </article>)}</div></>}
     {(page > 0 || (notes?.length ?? 0) > pageSize) && <nav className="actions pagination" aria-label="صفحه‌بندی یادداشت‌ها">
       <button disabled={!page} onClick={() => setPage(n => n - 1)}>صفحهٔ قبل</button>
       <button disabled={(notes?.length ?? 0) <= pageSize} onClick={() => setPage(n => n + 1)}>صفحهٔ بعد</button>
