@@ -83,7 +83,8 @@ textarea {
 }
 .editor-tools { display: flex; gap: 6px; margin-top: 6px; }
 .editor-tools button { min-height: 36px; padding: 4px 10px; }
-.public-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.public-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; white-space: nowrap; }
+.public-filter select { min-width: 0; }
 .public-filter select, .list select {
   width: 100%;
   margin: 6px 0 10px;
@@ -553,13 +554,10 @@ main.wrap {
     display: none;
   }
   .public-feed {
-    --feed-columns: 2;
+    --feed-columns: 1;
   }
 }
 @media (max-width: 440px) {
-  .public-feed {
-    --feed-columns: 1;
-  }
   .top .actions {
     gap: 4px;
   }
